@@ -101,3 +101,25 @@ browsers. It reports them instead, at the end of
 
 `zshenv.local` also sets `MOSH_SERVER_NETWORK_TMOUT`, so new `mosh-server`
 processes exit by themselves after a week with no contact from their client.
+
+### Git hooks in my repos
+
+`gitconfig.local` registers three hooks (git 2.54+), which git runs in every
+repo, worktree and fresh clone, before the repo's own hooks. Each one acts only
+when `origin` is `github.com/jasonelston`:
+
+- `pre-commit`: refuses commits on `main` or `master`, merge-conflict markers,
+  new files over 1 MiB, and secrets (gitleaks). Fails closed without gitleaks.
+- `commit-msg`: refuses a header that is not a Conventional Commit, or is over
+  100 characters.
+- `pre-push`: refuses updates to the remote default branch, and scans the new
+  commits for secrets again.
+
+The scripts are in `git_hooks/`. Apple's `/usr/bin/git` ignores the config, so
+`git_template.local/hooks/` runs the same scripts through thoughtbot's template
+wrappers. A repo cloned before the template was set up needs `git init` once.
+
+    git-hooks-check ~/code/github.com/jasonelston/*/   # report gaps per repo
+    git_hooks/test-hooks.sh                            # run the hook tests
+
+To override a refusal once, rerun the command with `--no-verify`.

@@ -35,14 +35,20 @@ eval "$(starship init zsh)"
 # FZF setup
 [ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
 
-# Worktree navigation function (required because scripts can't change parent shell directory)
+# A function, not a script, because only the shell itself can change its folder.
 cdwt() {
-  local cmd=$(command cdwt "$@")
-  [[ "$cmd" == cd* ]] && eval "$cmd"
+  local git_common_dir
+  git_common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || {
+    echo "cdwt: not inside a git repo" >&2
+    return 1
+  }
+  local worktrees_dir="${git_common_dir%/.git}/.claude/worktrees"
+  if [[ -z "$1" ]]; then
+    ls "$worktrees_dir" 2>/dev/null
+    return
+  fi
+  cd "$worktrees_dir/$1"
 }
-
-# Claude Code
-export PATH="$HOME/.claude/scripts:$PATH"
 
 # opencode
 export PATH="$HOME/.opencode/bin:$PATH"
