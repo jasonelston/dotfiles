@@ -207,7 +207,7 @@ report_merged_worktrees() {
     log "skip worktree report, gh is not logged in"
     return 0
   fi
-  for worktree in "$CODE_ROOT"/*/*-worktrees/*/; do
+  for worktree in "$CODE_ROOT"/*/*-worktrees/*/ "$CODE_ROOT"/*/*/.claude/worktrees/*/; do
     [ -e "$worktree/.git" ] || continue
     branch=$(git -C "$worktree" branch --show-current 2>/dev/null)
     [ -n "$branch" ] || continue

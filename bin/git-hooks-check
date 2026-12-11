@@ -1,0 +1,131 @@
+#!/bin/sh
+# Reports whether Jason's personal git hooks guard each repo given (default:
+# the current one). Exits 1 when any of Jason's repos has a problem.
+#
+#   git-hooks-check                          this repo
+#   git-hooks-check ~/code/github.com/jasonelston/*/
+#   git-hooks-check --session-start          for Claude Code's SessionStart hook:
+#                                            silent unless a problem is found,
+#                                            always exits 0
+#
+# It does not source ~/.git_hooks/own-repo.sh, so it still reports when that
+# install is missing or broken.
+
+own_repo_owner=jasonelston
+guarded_events="pre-commit commit-msg pre-push"
+oldest_git_with_config_hooks=2.54
+
+origin_owner() {
+  git -C "$1" config --get remote.origin.url |
+    sed -nE 's#^([a-z+]+://)?([^@/]+@)?github\.com[:/]([^/]+)/.*#\3#p' |
+    tr '[:upper:]' '[:lower:]'
+}
+
+git_supports_config_hooks() {
+  git version | awk -v need="$oldest_git_with_config_hooks" '{
+    split($3, have, "."); split(need, want, ".")
+    exit !(have[1] > want[1] || (have[1] == want[1] && have[2] >= want[2]))
+  }'
+}
+
+add_problem() {
+  problems="${problems}${problems:+; }$1"
+}
+
+check_guard_registered() {
+  listed=$(git -C "$1" hook list "$2" --show-scope 2>/dev/null)
+  if printf '%s\n' "$listed" | grep -q "disabled	own-repo-$2\$"; then
+    add_problem "$2 guard is disabled here (hook.own-repo-$2.enabled=false)"
+  elif ! printf '%s\n' "$listed" | grep -q "^global	own-repo-$2\$"; then
+    add_problem "$2 guard is not registered (add the [hook \"own-repo-$2\"] block to ~/.gitconfig.local)"
+  fi
+}
+
+check_guard_script() {
+  command=$(git config --global --get "hook.own-repo-$1.command")
+  [ -z "$command" ] && return 0
+  script=$(printf '%s' "$command" | sed "s#^~#$HOME#")
+  [ -x "$script" ] || add_problem "$1 guard script $script is missing or not executable (run rcup)"
+}
+
+# Apple's /usr/bin/git and apps that bundle git can be older than 2.54 and
+# ignore [hook] config; only the template fallback guards their commits.
+check_old_git_fallback() {
+  [ -r "$HOME/.git_template.local/hooks/$1" ] ||
+    add_problem "$HOME/.git_template.local/hooks/$1 is missing, so git older than 2.54 skips the $1 guard (run rcup)"
+}
+
+# Old git reaches the fallback only through the template wrapper in .git/hooks,
+# which a repo cloned before the template was set up does not have.
+check_template_wrapper_present() {
+  git -C "$1" config --get core.hooksPath >/dev/null && return 0
+  wrapper=$(git -C "$1" rev-parse --path-format=absolute --git-path "hooks/$2")
+  [ -x "$wrapper" ] ||
+    add_problem "$wrapper is missing, so git older than 2.54 skips the $2 guard here (git -C $1 init)"
+}
+
+check_hooks_path_exists() {
+  hooks_path=$(git -C "$1" config --get core.hooksPath) || return 0
+  case $hooks_path in
+    /*) ;;
+    *) hooks_path="$(git -C "$1" rev-parse --show-toplevel)/$hooks_path" ;;
+  esac
+  [ -d "$hooks_path" ] ||
+    add_problem "core.hooksPath points at missing $hooks_path, so the repo's own hooks never run (git config --unset core.hooksPath)"
+}
+
+check_repo() {
+  problems=""
+  git_supports_config_hooks ||
+    add_problem "git $(git version | awk '{print $3}') predates config-based hooks ($oldest_git_with_config_hooks); brew upgrade git"
+  for event in $guarded_events; do
+    check_guard_registered "$1" "$event"
+    check_guard_script "$event"
+    check_old_git_fallback "$event"
+    check_template_wrapper_present "$1" "$event"
+  done
+  command -v gitleaks >/dev/null 2>&1 || add_problem "gitleaks is not installed (brew install gitleaks)"
+  check_hooks_path_exists "$1"
+}
+
+report_repo() {
+  name=$(basename "$(git -C "$1" rev-parse --show-toplevel)")
+  owner=$(origin_owner "$1")
+  if [ "$owner" != "$own_repo_owner" ]; then
+    printf '%-34s skip (origin owner: %s)\n' "$name" "${owner:-none}"
+    return 0
+  fi
+  check_repo "$1"
+  if [ -z "$problems" ]; then
+    printf '%-34s ok\n' "$name"
+    return 0
+  fi
+  printf '%-34s FAIL: %s\n' "$name" "$problems"
+  return 1
+}
+
+report_session_start() {
+  repo=${CLAUDE_PROJECT_DIR:-$PWD}
+  git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || return 0
+  [ "$(origin_owner "$repo")" = "$own_repo_owner" ] || return 0
+  check_repo "$repo"
+  [ -z "$problems" ] && return 0
+  echo "Git hook check: this repo is not fully guarded: $problems."
+  echo "Tell Jason at the start of your reply, before any commit. Do not change git config or hooks yourself."
+}
+
+if [ "${1:-}" = "--session-start" ]; then
+  report_session_start
+  exit 0
+fi
+
+[ $# -eq 0 ] && set -- .
+status=0
+for repo in "$@"; do
+  if ! git -C "$repo" rev-parse --git-dir >/dev/null 2>&1; then
+    printf '%-34s skip (not a git repo)\n' "$(basename "$repo")"
+    continue
+  fi
+  report_repo "$repo" || status=1
+done
+exit $status

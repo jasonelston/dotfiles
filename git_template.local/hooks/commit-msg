@@ -1,0 +1,5 @@
+# Sourced by the thoughtbot wrapper in .git/hooks/commit-msg. Git 2.54+ has
+# already run ~/.git_hooks/commit-msg from [hook "own-repo-commit-msg"]. Older git,
+# such as Apple's /usr/bin/git 2.50, ignores that config, so run it here.
+git hook list commit-msg 2>/dev/null | grep -q 'own-repo-commit-msg$' ||
+  "$HOME/.git_hooks/commit-msg" "$@" || exit 1

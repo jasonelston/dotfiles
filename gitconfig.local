@@ -35,3 +35,18 @@
 	required = true
 [credential]
 	helper = osxkeychain
+# Personal git hooks (git 2.54+). Git runs these before each repo's own hook for
+# the same event, in every repo, worktree and fresh clone, whatever
+# core.hooksPath says. Each script exits at once unless origin is
+# github.com/jasonelston. Older git (Apple's /usr/bin/git) ignores this block,
+# so ~/.git_template.local/hooks runs the same scripts there.
+# To switch one off in a single repo: git config hook.own-repo-pre-commit.enabled false
+[hook "own-repo-pre-commit"]
+	event = pre-commit
+	command = ~/.git_hooks/pre-commit
+[hook "own-repo-commit-msg"]
+	event = commit-msg
+	command = ~/.git_hooks/commit-msg
+[hook "own-repo-pre-push"]
+	event = pre-push
+	command = ~/.git_hooks/pre-push

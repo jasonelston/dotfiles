@@ -1,0 +1,62 @@
+#!/bin/sh
+# Registered globally as hook.own-repo-pre-commit. Git (2.54+) runs it before
+# the repo's own pre-commit (.git/hooks, husky, .githooks, lefthook), so it
+# holds in every repo of Jason's, whatever core.hooksPath says.
+# Budget: under a second; tests and linters belong in the repo's own hooks.
+
+# shellcheck source-path=SCRIPTDIR source=own-repo.sh
+. "$HOME/.git_hooks/own-repo.sh"
+largest_new_file_kib=1024
+
+refuse_commit_on_default_branch() {
+  branch=$(git symbolic-ref --quiet --short HEAD) || return 0
+  # A new repo's first commit has to land on the default branch to create it.
+  git rev-parse --verify --quiet HEAD >/dev/null || return 0
+  is_default_branch "$branch" || return 0
+  refuse "this commit is on $branch, which changes only through a merged PR (GitHub Free cannot protect it in a private repo)." \
+    "move the staged change to a branch with git switch -c <type>/<topic>, then commit there."
+}
+
+list_files_with_new_conflict_markers() {
+  git diff --cached --no-color --no-ext-diff --no-renames --diff-filter=AM \
+    --src-prefix=a/ --dst-prefix=b/ -U0 |
+    awk '/^\+\+\+ b\// { file = substr($0, 7); next }
+         /^\+(<<<<<<<|>>>>>>>)( |$)/ { print file }' |
+    sort -u
+}
+
+refuse_conflict_markers() {
+  files=$(list_files_with_new_conflict_markers)
+  [ -z "$files" ] && return 0
+  refuse "staged lines add merge-conflict markers in: $(printf '%s' "$files" | tr '\n' ' ')" \
+    "resolve the conflict in each file, then git add it again."
+}
+
+# Submodule entries (mode 160000) point at commits, not file contents.
+list_large_new_files() {
+  git diff --cached --no-renames --diff-filter=A --raw --no-abbrev --no-color |
+    awk -F '\t' '{ split($1, meta, " "); if (meta[2] != "160000") print meta[4], $2 }' |
+    git cat-file --batch-check='%(objectsize) %(rest)' |
+    awk -v limit=$((largest_new_file_kib * 1024)) '$1 > limit { sub(/^[0-9]+ /, ""); print }'
+}
+
+refuse_large_new_files() {
+  files=$(list_large_new_files)
+  [ -z "$files" ] && return 0
+  refuse "these new files are over $largest_new_file_kib KiB: $(printf '%s' "$files" | tr '\n' ' ')" \
+    "keep build output, dependencies and data out of git (.gitignore) or track the file with Git LFS."
+}
+
+refuse_staged_secrets() {
+  require_gitleaks
+  scan_output=$(gitleaks git --pre-commit --staged --redact --no-banner --verbose 2>&1) && return 0
+  printf '%s\n' "$scan_output" >&2
+  refuse "gitleaks found a secret in the staged changes, or could not run." \
+    "unstage the secret, rotate it if it was real, and read it from an untracked file such as .env. Mark a false positive with a gitleaks:allow comment or a .gitleaksignore entry."
+}
+
+is_own_repo || exit 0
+refuse_commit_on_default_branch
+refuse_conflict_markers
+refuse_large_new_files
+refuse_staged_secrets

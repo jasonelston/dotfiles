@@ -1,0 +1,56 @@
+#!/bin/sh
+# Registered globally as hook.own-repo-pre-push. GitHub Free cannot protect
+# main in a private repo, so this is the last local stop before it. The secret
+# scan repeats here because rebases, merges and --no-verify commits never ran
+# pre-commit. Budget: a few seconds; a repo's test suite goes in its own
+# pre-push hook, which git runs after this one.
+
+# shellcheck source-path=SCRIPTDIR source=own-repo.sh
+. "$HOME/.git_hooks/own-repo.sh"
+
+is_zero_object() {
+  printf '%s' "$1" | grep -Eq '^0+$'
+}
+
+# A remote branch that does not exist yet (zero object) is a new repo's first
+# push, which has to create the default branch.
+refuse_update_of_default_branch() {
+  while read -r _ _ remote_ref remote_sha; do
+    branch=${remote_ref#refs/heads/}
+    [ "$branch" = "$remote_ref" ] && continue
+    is_default_branch "$branch" || continue
+    is_zero_object "$remote_sha" && continue
+    refuse "this push changes $branch on the remote, which changes only through a merged PR." \
+      "push your branch instead (git push -u origin HEAD) and open a PR with gh pr create."
+  done <<EOF
+$push_lines
+EOF
+}
+
+new_commits_range() {
+  if is_zero_object "$2"; then
+    echo "$1 --not --remotes"
+  else
+    echo "$2..$1"
+  fi
+}
+
+refuse_secrets_in_new_commits() {
+  while read -r _ local_sha _ remote_sha; do
+    [ -z "$local_sha" ] && continue
+    is_zero_object "$local_sha" && continue
+    require_gitleaks
+    range=$(new_commits_range "$local_sha" "$remote_sha")
+    scan_output=$(gitleaks git --log-opts="$range" --redact --no-banner --verbose 2>&1) && continue
+    printf '%s\n' "$scan_output" >&2
+    refuse "gitleaks found a secret in the commits being pushed ($range), or could not run." \
+      "rewrite the branch to drop the secret before it leaves the machine, and rotate it if it was real."
+  done <<EOF
+$push_lines
+EOF
+}
+
+is_own_repo || exit 0
+push_lines=$(cat)
+refuse_update_of_default_branch
+refuse_secrets_in_new_commits
