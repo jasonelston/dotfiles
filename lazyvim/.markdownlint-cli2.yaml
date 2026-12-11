@@ -1,0 +1,4 @@
+# Line length and table column style flag wide tables, which cannot wrap.
+config:
+  MD013: false
+  MD060: false
