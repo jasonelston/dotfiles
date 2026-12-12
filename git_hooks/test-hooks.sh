@@ -6,7 +6,7 @@
 # gitleaks is replaced by a stand-in that flags AWS-style key ids, so this tests
 # the wiring and exit-code handling, not gitleaks' own detection.
 set -u
-repo=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/home/.git_template/hooks" "$scratch/stub-bin" "$scratch/git-only-bin"
