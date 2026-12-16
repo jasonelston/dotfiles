@@ -8,8 +8,8 @@
 #
 # Covers: this machine's ed25519 client key (passphrase, stored in the macOS
 # keychain), authorized_keys enrolment from an optional gitignored seed file,
-# Tailscale + mosh status, Remote Login (SSH), no-idle-sleep on AC power, and
-# keys-only sshd hardening.
+# Tailscale status, no-idle-sleep on AC power, and keys-only sshd hardening.
+# It never turns Remote Login (SSH) on: remote terminals run through Rex.
 #
 # Public keys are deliberately NOT committed — this repo is public. Keep your
 # device public keys in Apple Passwords. To authorise a device on a machine,
@@ -18,7 +18,7 @@
 #
 # Test hooks (used by the idempotency test, never in normal use):
 #   REMOTE_ACCESS_TEST=1             generate the key with no passphrase, no keychain
-#   REMOTE_ACCESS_SKIP_PRIVILEGED=1  skip the sudo steps (Remote Login, sleep, sshd)
+#   REMOTE_ACCESS_SKIP_PRIVILEGED=1  skip the sudo steps (sleep, sshd)
 
 set -u
 
@@ -114,24 +114,6 @@ report_tailscale() {
   fi
 }
 
-report_mosh() {
-  if command -v mosh-server >/dev/null 2>&1; then
-    fancy_echo "mosh-server present: $(command -v mosh-server)"
-  else
-    fancy_echo "mosh not installed yet (laptop.local's Brewfile installs it)."
-  fi
-}
-
-enable_remote_login() {
-  privileged_enabled || { fancy_echo "Skipping Remote Login — needs sudo in an interactive terminal (run via sysup)."; return 0; }
-  if sudo systemsetup -getremotelogin 2>/dev/null | grep -qi "On"; then
-    fancy_echo "Remote Login (SSH) already on."
-    return 0
-  fi
-  fancy_echo "Enabling Remote Login (SSH) ..."
-  sudo systemsetup -setremotelogin on
-}
-
 prevent_idle_sleep() {
   privileged_enabled || { fancy_echo "Skipping no-sleep — needs sudo in an interactive terminal (run via sysup)."; return 0; }
   current="$(pmset -g custom 2>/dev/null | awk '/AC Power/{f=1} f && / sleep /{print $2; exit}')"
@@ -177,8 +159,6 @@ main() {
   generate_client_key
   enrol_authorized_keys
   report_tailscale
-  report_mosh
-  enable_remote_login
   prevent_idle_sleep
   harden_sshd
   print_pubkey
