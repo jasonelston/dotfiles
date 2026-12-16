@@ -26,6 +26,9 @@ brew 'fzf'
 brew 'zoxide'
 brew 'lazygit'
 
+# Secret scanner for git_hooks/: without it, they refuse commits in my repos
+brew 'gitleaks'
+
 # Remote access: Tailscale networking
 cask 'tailscale-app'
 EOF
