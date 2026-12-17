@@ -69,6 +69,21 @@ After editing the Ghostty config, fully relaunch Ghostty (`Cmd + Q` then
 reopen). Reload via `Cmd + Shift + ,` covers most settings but `text:`
 keybinds reliably apply only on full restart.
 
+### Rex and Claude Code keys
+
+`rcup` links two files that depend on each other:
+
+- `~/.config/rex/init.lua` -> `~/dotfiles-local/config/rex/init.lua`
+- `~/.claude/keybindings.json` -> `~/dotfiles-local/claude/keybindings.json`
+
+In Claude Code, `Enter` adds a newline and `Cmd + Enter` sends. Rex uses
+`Cmd + Enter` to split a pane by default, so `init.lua` unbinds it and moves the
+split to `Cmd + Shift + Enter`. Change both files together, or Claude Code may
+have no key that sends.
+
+After editing the Rex config, run `rex config check`, then `rex config reload`
+on that Mac.
+
 ### Sesh combined picker
 
 `~/dotfiles-local/sesh-combined-picker` is a unified fzf-driven chooser over
