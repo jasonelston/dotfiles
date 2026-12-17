@@ -34,8 +34,8 @@ when both repos have the same name, so my customizations win):
 Run the [thoughtbot/laptop](https://github.com/thoughtbot/laptop) script,
 which installs Homebrew + base tools and then sources `~/.laptop.local` to
 install everything else (Ghostty, sesh, fzf, zoxide, lazygit, tmux, ...) and
-create the non-rcm symlinks (Ghostty config, `sesh-combined-picker` on PATH,
-tmux plugins via TPM):
+create the non-rcm symlinks (Ghostty config, Rex config, Claude Code
+keybindings, `sesh-combined-picker` on PATH, tmux plugins via TPM):
 
     bash <(curl -s https://raw.githubusercontent.com/thoughtbot/laptop/main/mac)
 
@@ -68,6 +68,21 @@ handle XDG paths well). Two macOS keybinds in the file pair with tmux
 After editing the Ghostty config, fully relaunch Ghostty (`Cmd + Q` then
 reopen). Reload via `Cmd + Shift + ,` covers most settings but `text:`
 keybinds reliably apply only on full restart.
+
+### Rex and Claude Code keys
+
+`laptop.local` links two files that depend on each other:
+
+- `~/.config/rex/init.lua` -> `~/dotfiles-local/rex/init.lua`
+- `~/.claude/keybindings.json` -> `~/dotfiles-local/claude/keybindings.json`
+
+In Claude Code, `Enter` adds a newline and `Cmd + Enter` sends. Rex uses
+`Cmd + Enter` to split a pane by default, so `init.lua` unbinds it and moves the
+split to `Cmd + Shift + Enter`. Change both files together, or Claude Code may
+have no key that sends.
+
+After editing the Rex config, run `rex config check`, then `rex config reload`
+on that Mac.
 
 ### Sesh combined picker
 

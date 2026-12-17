@@ -51,6 +51,20 @@ if [ ! -L "$HOME/.config/ghostty/config" ]; then
   ln -sfn "$HOME/dotfiles-local/ghostty-config" "$HOME/.config/ghostty/config"
 fi
 
+# Rex and Claude Code keys depend on each other: without the Rex config,
+# Cmd + Enter never reaches Claude Code, and Enter no longer sends. Link Rex first.
+if [ ! -L "$HOME/.config/rex/init.lua" ]; then
+  fancy_echo "Adding Rex config symlink to $HOME/.config/rex/init.lua"
+  mkdir -p "$HOME/.config/rex"
+  ln -sfn "$HOME/dotfiles-local/rex/init.lua" "$HOME/.config/rex/init.lua"
+fi
+
+if [ ! -L "$HOME/.claude/keybindings.json" ]; then
+  fancy_echo "Adding Claude Code keybindings symlink to $HOME/.claude/keybindings.json"
+  mkdir -p "$HOME/.claude"
+  ln -sfn "$HOME/dotfiles-local/claude/keybindings.json" "$HOME/.claude/keybindings.json"
+fi
+
 # Make sesh-combined-picker invokable from the command line as well as tmux.
 if [ ! -L "$HOME/.bin/sesh-combined-picker" ]; then
   fancy_echo "Adding sesh-combined-picker symlink to $HOME/.bin/"
