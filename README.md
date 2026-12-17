@@ -34,8 +34,8 @@ when both repos have the same name, so my customizations win):
 Run the [thoughtbot/laptop](https://github.com/thoughtbot/laptop) script,
 which installs Homebrew + base tools and then sources `~/.laptop.local` to
 install everything else (Ghostty, sesh, fzf, zoxide, lazygit, tmux, ...) and
-create the non-rcm symlinks (Ghostty config, Rex config, Claude Code
-keybindings, `sesh-combined-picker` on PATH, tmux plugins via TPM):
+create the non-rcm symlinks (Ghostty config, `sesh-combined-picker` on PATH,
+tmux plugins via TPM):
 
     bash <(curl -s https://raw.githubusercontent.com/thoughtbot/laptop/main/mac)
 
@@ -71,9 +71,9 @@ keybinds reliably apply only on full restart.
 
 ### Rex and Claude Code keys
 
-`laptop.local` links two files that depend on each other:
+`rcup` links two files that depend on each other:
 
-- `~/.config/rex/init.lua` -> `~/dotfiles-local/rex/init.lua`
+- `~/.config/rex/init.lua` -> `~/dotfiles-local/config/rex/init.lua`
 - `~/.claude/keybindings.json` -> `~/dotfiles-local/claude/keybindings.json`
 
 In Claude Code, `Enter` adds a newline and `Cmd + Enter` sends. Rex uses
