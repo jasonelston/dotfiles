@@ -36,9 +36,3 @@ rex.bind("[NumpadAdd]", "pane.send_key", { key = "shift+=" })
 rex.bind("[NumpadMultiply]", "pane.send_key", { key = "shift+8" })
 rex.bind("[NumpadDivide]", "pane.send_key", { key = "/" })
 rex.bind("[NumpadDecimal]", "pane.send_key", { key = "." })
-
--- Let cmd+enter reach the terminal, where Claude Code uses it to send the
--- message (~/.claude/keybindings.json). cmd+shift+enter opens a pane instead.
--- This replaces the cmd+shift+enter default, pane.zoom.
-rex.unbind("cmd+enter")
-rex.bind("cmd+shift+enter", "pane.split.auto")
