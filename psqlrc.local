@@ -1,0 +1,10 @@
+-- Loaded last by ~/dotfiles/psqlrc. Undo the settings that add text to the
+-- output of non-interactive calls such as psql -tAc, so scripts get clean values.
+\set QUIET 1
+-- \timing adds a "Time: x ms" line after each query.
+\timing off
+-- \pset null prints [NULL] instead of an empty string.
+\pset null ''
+-- VERBOSITY verbose adds a LOCATION line to every error.
+\set VERBOSITY default
+\unset QUIET
