@@ -95,14 +95,15 @@ the absolute path.
 was asleep). It runs unattended and deletes only what rebuilds itself:
 
 - `node_modules/.cache` under `~/code/github.com`
-- the Go build cache, only when it is over 3 GB
-- brew, npm, yarn and pip caches, and dev-tool caches in `~/Library/Caches`
-- Chrome, Arc and Dia caches, only when that browser is closed
+- the Go build cache over 3 GB, and the Go module cache over 10 GB
+- brew, npm, yarn, pip and uv caches, and dev-tool caches in `~/Library/Caches`
+- `~/.npm/_npx` entries that no running process uses
+- Chrome, Arc, Dia and Firefox caches, and iOS simulator caches, only when that app is closed
 - temp files and `~/Library/Logs` files older than 7 days
-- Docker build cache, dangling images, and containers stopped over 7 days
+- Docker build cache, dangling images, unused unnamed volumes, and containers stopped over 7 days
 - `mosh-server` processes with no client input for 7 days (the tmux session stays)
 
-It never touches worktrees, Docker volumes, Claude sessions or Playwright
+It never touches worktrees, named Docker volumes, Claude sessions or Playwright
 browsers. It reports them instead, at the end of
 `~/.local/state/cleanup-disk/<date>.log`. Act on the report with `/cleanup-disk`.
 

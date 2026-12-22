@@ -3,7 +3,7 @@
 #
 # Installed as a launchd agent by setup-cleanup-disk (run from laptop.local).
 # It deletes only what rebuilds itself. Anything that can hold work - worktrees,
-# Docker volumes, Claude sessions - is reported, never touched: act on the report
+# named Docker volumes, Claude sessions - is reported, never touched: act on the report
 # with the interactive /cleanup-disk command.
 #
 #   CLEANUP_DISK_DRY_RUN=1   log what would be deleted, delete nothing
@@ -20,9 +20,12 @@ CLAUDE_TMP="/private/tmp/claude-$(id -u)"
 # Clearing the Go cache every day would make every first build cold. Go trims
 # entries unused for 5 days itself, so only clear it when that is not keeping up.
 GO_CACHE_LIMIT_KB=$((3 * 1024 * 1024))
+# Go never trims its module cache, and clearing it makes every repo download its
+# modules again, so only clear it once it is this big.
+GO_MODCACHE_LIMIT_KB=$((10 * 1024 * 1024))
 STALE_DAYS=7
 LOG_RETENTION_DAYS=30
-TERMINALS="tmux|iTerm2|Terminal|Ghostty|kitty|alacritty|wezterm|Warp|Hyper|screen"
+TERMINALS="rex|Rex|tmux|iTerm2|Terminal|Ghostty|kitty|alacritty|wezterm|Warp|Hyper|screen"
 DRY_RUN="${CLEANUP_DISK_DRY_RUN:-0}"
 
 freed_kb=0
@@ -78,16 +81,32 @@ clean_with_tool() {
   freed_kb=$((freed_kb + before_kb - after_kb))
 }
 
-clean_go_build_cache() {
+clean_go_cache() {
+  env_var=$1 limit_kb=$2 clean_flag=$3
   command -v go >/dev/null || return 0
-  cache=$(go env GOCACHE 2>/dev/null)
+  cache=$(go env "$env_var" 2>/dev/null)
   [ -d "$cache" ] || return 0
   cache_kb=$(size_kb "$cache")
-  if [ "$cache_kb" -lt "$GO_CACHE_LIMIT_KB" ]; then
-    log "keep go build cache $(as_gb "$cache_kb"), under the limit"
+  if [ "$cache_kb" -lt "$limit_kb" ]; then
+    log "keep $env_var $(as_gb "$cache_kb"), under the limit"
     return 0
   fi
-  clean_with_tool "$cache" go clean -cache
+  clean_with_tool "$cache" go clean "$clean_flag"
+}
+
+# A running MCP server can still load files from its ~/.npm/_npx entry, so keep
+# any entry a process names, and any entry npx changed in the last day.
+clean_unused_npx_entries() {
+  running=$(ps -Ao command 2>/dev/null)
+  for entry in "$HOME"/.npm/_npx/*/; do
+    entry=${entry%/}
+    [ -d "$entry" ] || continue
+    case "$running" in
+      *"_npx/$(basename "$entry")"*) log "keep $entry, a running process uses it"; continue ;;
+    esac
+    [ -n "$(find "$entry" -maxdepth 0 -mtime -1 2>/dev/null)" ] && continue
+    remove_paths "$entry"
+  done
 }
 
 clean_node_module_caches() {
@@ -99,6 +118,7 @@ clean_node_module_caches() {
 clean_package_manager_caches() {
   command -v brew >/dev/null && clean_with_tool "$(brew --cache)" brew cleanup --prune=all
   command -v npm >/dev/null && clean_with_tool "$HOME/.npm/_cacache" npm cache clean --force
+  clean_unused_npx_entries
   command -v yarn >/dev/null && clean_with_tool "$(yarn cache dir 2>/dev/null)" yarn cache clean
   command -v pip3 >/dev/null && clean_with_tool "$(pip3 cache dir 2>/dev/null)" pip3 cache purge
 }
@@ -107,13 +127,14 @@ clean_dev_tool_caches() {
   caches="$HOME/Library/Caches"
   remove_paths "$caches/golangci-lint" "$caches/gopls" "$caches/goimports" \
     "$caches/staticcheck" "$caches/node-gyp" "$caches/CocoaPods" \
-    "$caches/com.microsoft.VSCode" \
+    "$caches/com.microsoft.VSCode" "$caches/typescript" "$caches/pnpm" "$HOME/.cache/uv" \
     "$caches/com.todesktop.230313mzl4w4u92" "$caches/com.todesktop.230313mzl4w4u92.ShipIt"
+  clean_cache_if_closed "Simulator" "$HOME/Library/Developer/CoreSimulator/Caches"
 }
 
 # ms-playwright is not here on purpose: it holds browser binaries, not a cache,
 # and deleting it breaks any Playwright run in flight.
-clean_browser_cache_if_closed() {
+clean_cache_if_closed() {
   app=$1 cache=$2
   if pgrep -xq "$app"; then
     log "keep $cache, $app is running"
@@ -123,9 +144,10 @@ clean_browser_cache_if_closed() {
 }
 
 clean_browser_caches() {
-  clean_browser_cache_if_closed "Google Chrome" "$HOME/Library/Caches/Google/Chrome"
-  clean_browser_cache_if_closed "Arc" "$HOME/Library/Caches/Arc"
-  clean_browser_cache_if_closed "Dia" "$HOME/Library/Caches/Dia"
+  clean_cache_if_closed "Google Chrome" "$HOME/Library/Caches/Google/Chrome"
+  clean_cache_if_closed "Arc" "$HOME/Library/Caches/Arc"
+  clean_cache_if_closed "Dia" "$HOME/Library/Caches/Dia"
+  clean_cache_if_closed "firefox" "$HOME/Library/Caches/Firefox"
 }
 
 clean_stale_temp_files() {
@@ -137,17 +159,19 @@ clean_stale_temp_files() {
   remove_files_older_than "$HOME/Library/Logs" "$STALE_DAYS"
 }
 
-# Docker frees space inside its VM, not on the host: Docker.raw only shrinks
-# when its disk limit is lowered in Docker Desktop. So none of it is counted.
+# Docker frees space inside its VM first. Docker.raw on the host shrinks later,
+# as the VM trims the freed blocks, so none of it is counted.
+# `volume prune` removes only unnamed volumes that no container uses (Docker 23+).
+# Named volumes can hold a task's database, so they are only reported.
 prune_docker() {
   if ! command -v docker >/dev/null || ! docker info >/dev/null 2>&1; then
     log "skip docker, daemon not running"
     return 0
   fi
   if is_dry_run; then
-    log "would prune docker build cache, dangling images, containers stopped over ${STALE_DAYS}d"
+    log "would prune docker build cache, dangling images, unused unnamed volumes, containers stopped over ${STALE_DAYS}d"
   else
-    for prune in "builder prune -af" "image prune -f" \
+    for prune in "builder prune -af" "image prune -f" "volume prune -f" \
       "container prune -f --filter until=$((STALE_DAYS * 24))h" \
       "network prune -f --filter until=$((STALE_DAYS * 24))h"; do
       # shellcheck disable=SC2086 # each entry is a docker subcommand split into its words on purpose
@@ -155,7 +179,7 @@ prune_docker() {
     done
   fi
   volumes=$(docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | awk '/Volumes/ { print $3 }')
-  [ -n "$volumes" ] && [ "$volumes" != "0B" ] && report "docker volumes reclaimable: $volumes (docker volume prune)"
+  [ -n "$volumes" ] && [ "$volumes" != "0B" ] && report "docker named volumes reclaimable: $volumes (review with /cleanup-disk)"
 }
 
 shell_runs_only_tmux_clients() {
@@ -229,7 +253,8 @@ main() {
   log "start (dry run: $DRY_RUN), $(df -h / | awk 'NR==2 { print $4 }') available"
 
   clean_node_module_caches
-  clean_go_build_cache
+  clean_go_cache GOCACHE "$GO_CACHE_LIMIT_KB" -cache
+  clean_go_cache GOMODCACHE "$GO_MODCACHE_LIMIT_KB" -modcache
   clean_package_manager_caches
   clean_dev_tool_caches
   clean_browser_caches
