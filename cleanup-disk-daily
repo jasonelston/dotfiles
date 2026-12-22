@@ -3,7 +3,7 @@
 #
 # Installed as a launchd agent by setup-cleanup-disk (run from laptop.local).
 # It deletes only what rebuilds itself. Anything that can hold work - worktrees,
-# named Docker volumes, Claude sessions - is reported, never touched: act on the report
+# Docker volumes, Claude sessions - is reported, never touched: act on the report
 # with the interactive /cleanup-disk command.
 #
 #   CLEANUP_DISK_DRY_RUN=1   log what would be deleted, delete nothing
@@ -161,17 +161,17 @@ clean_stale_temp_files() {
 
 # Docker frees space inside its VM first. Docker.raw on the host shrinks later,
 # as the VM trims the freed blocks, so none of it is counted.
-# `volume prune` removes only unnamed volumes that no container uses (Docker 23+).
-# Named volumes can hold a task's database, so they are only reported.
+# Volumes are only reported, never pruned. Removing a stopped container leaves its
+# unnamed volume behind, and that volume can hold the container's database.
 prune_docker() {
   if ! command -v docker >/dev/null || ! docker info >/dev/null 2>&1; then
     log "skip docker, daemon not running"
     return 0
   fi
   if is_dry_run; then
-    log "would prune docker build cache, dangling images, unused unnamed volumes, containers stopped over ${STALE_DAYS}d"
+    log "would prune docker build cache, dangling images, stopped containers created over ${STALE_DAYS}d ago"
   else
-    for prune in "builder prune -af" "image prune -f" "volume prune -f" \
+    for prune in "builder prune -af" "image prune -f" \
       "container prune -f --filter until=$((STALE_DAYS * 24))h" \
       "network prune -f --filter until=$((STALE_DAYS * 24))h"; do
       # shellcheck disable=SC2086 # each entry is a docker subcommand split into its words on purpose
@@ -179,7 +179,7 @@ prune_docker() {
     done
   fi
   volumes=$(docker system df --format '{{.Type}} {{.Reclaimable}}' 2>/dev/null | awk '/Volumes/ { print $3 }')
-  [ -n "$volumes" ] && [ "$volumes" != "0B" ] && report "docker named volumes reclaimable: $volumes (review with /cleanup-disk)"
+  [ -n "$volumes" ] && [ "$volumes" != "0B" ] && report "docker volumes reclaimable: $volumes (review with /cleanup-disk)"
 }
 
 shell_runs_only_tmux_clients() {
