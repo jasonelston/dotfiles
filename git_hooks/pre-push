@@ -36,6 +36,7 @@ new_commits_range() {
 }
 
 refuse_secrets_in_new_commits() {
+  runs_own_secret_scan && return 0
   while read -r _ local_sha _ remote_sha; do
     [ -z "$local_sha" ] && continue
     is_zero_object "$local_sha" && continue

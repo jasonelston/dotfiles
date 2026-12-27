@@ -126,6 +126,9 @@ when `origin` is `github.com/jasonelston`:
 - `pre-push`: refuses updates to the remote default branch, and scans the new
   commits for secrets again.
 
+Both hooks skip the gitleaks scan in `project-unknown`, which runs its own
+pinned gitleaks. Every other check still runs there.
+
 The scripts are in `git_hooks/`. Apple's `/usr/bin/git` ignores the config, so
 `git_template.local/hooks/` runs the same scripts through thoughtbot's template
 wrappers. A repo cloned before the template was set up needs `git init` once.
