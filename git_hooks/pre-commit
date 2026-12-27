@@ -48,11 +48,12 @@ refuse_large_new_files() {
 }
 
 refuse_staged_secrets() {
+  runs_own_secret_scan && return 0
   require_gitleaks
   scan_output=$(gitleaks git --pre-commit --staged --redact --no-banner --verbose 2>&1) && return 0
   printf '%s\n' "$scan_output" >&2
   refuse "gitleaks found a secret in the staged changes, or could not run." \
-    "unstage the secret, rotate it if it was real, and read it from an untracked file such as .env. Mark a false positive with a gitleaks:allow comment or a .gitleaksignore entry."
+    "unstage the secret, rotate it if it was real, and read it from an untracked file such as .env. Mark a false positive with a .gitleaksignore entry."
 }
 
 is_own_repo || exit 0

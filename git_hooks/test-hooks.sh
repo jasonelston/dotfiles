@@ -154,6 +154,38 @@ git -C "$own" commit -q --no-verify -m "chore: leak"
 expect fail "a --no-verify secret commit is caught at push" git -C "$own" push -q origin feat/leak
 expect ok   "push --no-verify skips the guard (documented bypass)" git -C "$own" push -q --no-verify origin feat/leak
 
+echo "--- repo that runs its own secret scan"
+self_scanning=$scratch/self-scanning
+new_repo "$self_scanning" https://github.com/jasonelston/project-unknown.git
+git init -q --bare "$scratch/self-scanning-remote.git"
+git -C "$self_scanning" config remote.origin.pushurl "$scratch/self-scanning-remote.git"
+git -C "$self_scanning" commit -q --allow-empty -m "chore: start"
+git -C "$self_scanning" push -q origin main 2>/dev/null
+echo "key=$fake_key" > "$self_scanning/creds.txt"; git -C "$self_scanning" add creds.txt
+expect fail "commit on main is still refused" git -C "$self_scanning" commit -qm "chore: creds"
+git -C "$self_scanning" switch -q -c feat/work
+expect fail "free-form message is still refused" git -C "$self_scanning" commit -qm "Add creds"
+expect ok   "a staged secret is left to the repo's own scan" git -C "$self_scanning" commit -qm "chore: creds"
+echo "other=$fake_key" >> "$self_scanning/creds.txt"; git -C "$self_scanning" add creds.txt
+expect ok   "commit passes without gitleaks installed" env PATH="$no_gitleaks_path" git -C "$self_scanning" commit -qm "chore: more creds"
+printf '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> other\n' > "$self_scanning/conflict.txt"; git -C "$self_scanning" add conflict.txt
+expect fail "conflict markers are still refused" git -C "$self_scanning" commit -qm "fix: conflict"
+git -C "$self_scanning" rm -q --cached conflict.txt; rm "$self_scanning/conflict.txt"
+head -c 2097152 /dev/zero > "$self_scanning/big.bin"; git -C "$self_scanning" add big.bin
+expect fail "a new 2 MiB file is still refused" git -C "$self_scanning" commit -qm "chore: big"
+git -C "$self_scanning" rm -q --cached big.bin; rm "$self_scanning/big.bin"
+expect ok   "pushed secret commits are left to the repo's own scan" git -C "$self_scanning" push -q origin feat/work
+expect ok   "push passes without gitleaks installed" env PATH="$no_gitleaks_path" git -C "$self_scanning" push -q origin feat/work:feat/copy
+git -C "$self_scanning" switch -q main
+git -C "$self_scanning" commit -q --no-verify --allow-empty -m "chore: direct"
+expect fail "pushing to an existing remote main is still refused" git -C "$self_scanning" push -q origin main
+ssh_clone=$scratch/ssh-clone
+new_repo "$ssh_clone" git@github.com:jasonelston/project-unknown.git
+git -C "$ssh_clone" commit -q --allow-empty -m "chore: start"
+git -C "$ssh_clone" switch -q -c feat/work
+echo "key=$fake_key" > "$ssh_clone/creds.txt"; git -C "$ssh_clone" add creds.txt
+expect fail "another URL for the same repo is still scanned" git -C "$ssh_clone" commit -qm "chore: creds"
+
 echo "--- scope and coverage"
 other=$scratch/other
 new_repo "$other" https://github.com/snugco/demo.git

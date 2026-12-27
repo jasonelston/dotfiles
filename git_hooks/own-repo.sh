@@ -46,6 +46,14 @@ refuse() {
   exit 1
 }
 
+# project-unknown runs its own pinned gitleaks, so a scan here with the
+# Homebrew version would repeat that work with a different version.
+repo_with_own_secret_scan=https://github.com/jasonelston/project-unknown.git
+
+runs_own_secret_scan() {
+  [ "$(git config --get remote.origin.url)" = "$repo_with_own_secret_scan" ]
+}
+
 # Fails closed: an unscanned change is the case the scan exists to stop.
 require_gitleaks() {
   command -v gitleaks >/dev/null 2>&1 ||
